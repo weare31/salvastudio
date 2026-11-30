@@ -1,5 +1,6 @@
 import { readFileSync } from 'node:fs';
-import { fileURLToPath } from 'node:url';
+import assert from 'node:assert/strict';
+import { runInNewContext } from 'node:vm';
 const read = path => readFileSync(new URL('../'+path,import.meta.url),'utf8');
 async function runBackendTests(source){
 const assert=(ok,msg)=>{if(!ok)throw Error(msg);};
@@ -67,6 +68,71 @@ const b=await setup(true,true);assert(b.signedUp===0&&b.notice.includes('aynı')
 const c=await setup(false);assert(c.signedIn===1&&c.redirected,'login');results.push('Login redirects authenticated user to studio');
 return results;
 }
+async function checkMediaLayout(){
+  const elements=new Map();
+  const element=name=>{
+    if(!elements.has(name))elements.set(name,Object.assign(new EventTarget(),{
+      attributes:{},files:[],value:'',style:{setProperty(key,value){this[key]=value;}},
+      setAttribute(key,value){this.attributes[key]=value;},append(){},replaceChildren(){},
+      load(){},removeAttribute(){},pause(){}
+    }));
+    return elements.get(name);
+  };
+  const document=Object.assign(new EventTarget(),{
+    createElement:element,getElementById:element,body:element('body')
+  });
+  const window=new EventTarget();
+  const media=element('video');
+  Object.assign(media,{videoWidth:1920,videoHeight:1080,duration:20});
+  Object.defineProperty(media,'src',{set(){queueMicrotask(()=>media.onloadedmetadata?.());}});
+  const context={document,window,URL,URLSearchParams,FormData,File,isSecureContext:true,
+    navigator:{mediaDevices:{getUserMedia(){}}}};
+  class PosterImage{
+    width=800; height=1200;
+    set src(value){queueMicrotask(()=>this.onload());}
+  }
+  context.Image=PosterImage;
+  element('canvas').getContext=()=>({drawImage(){},getImageData:()=>({data:new Uint8Array(160*160*4)})});
+  let uploaded;
+  window.SalvaApp={db:{auth:{getSession:async()=>({data:{session:null}}),onAuthStateChange(){}}},
+    bytes:String,message(){},call:async form=>{uploaded=form;}};
+  runInNewContext(read('ar/studio.js'),context);
+  element('poster').files=[new File(['poster'],'poster.png',{type:'image/png'})];
+  element('video').files=[new File(['video'],'video.mp4',{type:'video/mp4'})];
+  element('target').files=[new File(['target'],'targets.mind')];
+  element('title').value='Farklı oranlar';
+  await element('poster').onchange();
+  await media.onchange();
+  assert.equal(element('overlayStage').style['--frame-ratio'],String(1920/1080));
+  await element('uploadForm').onsubmit({preventDefault(){}});
+  assert.equal(uploaded.get('video').name,'video.mp4');
+  assert.equal(Number(uploaded.get('aspect_ratio')),800/1200);
+
+  // Existing projects only store the poster ratio. The MP4 may report its size after AR starts.
+  const query={select(){return this;},eq(){return this;},single:async()=>({data:{
+    title:'Test',aspect_ratio:800/1200,video_url:'video.mp4',target_url:'targets.mind'
+  }})};
+  context.supabase=window.supabase={createClient:()=>({from:()=>query})};
+  context.AFRAME=window.AFRAME={components:{'mindar-image':{}}};
+  window.SALVA={};
+  context.location={search:'?id=11111111-1111-4111-8111-111111111111'};
+  media.onloadedmetadata=null;
+  await runInNewContext(read('ar/viewer.js'),context);
+  assert.equal(media.preload,'metadata');
+  const plane=element('a-video').attributes;
+  assert.equal(plane.visible,'false');
+  for(const [width,height] of [[1920,1080],[900,1800],[800,1200],[1000,1000]]){
+    Object.assign(media,{videoWidth:width,videoHeight:height});
+    media.dispatchEvent(new Event('loadedmetadata'));
+    const w=Number(plane.width),h=Number(plane.height);
+    assert.equal(plane.visible,'true');
+    assert.equal(plane.position,'0 0 .001');
+    assert.ok(Math.abs(w/h-width/height)<1e-10);
+    assert.ok(w>=1 && h>=1.5-1e-10);
+    assert.ok(Math.abs(w-1)<1e-10 || Math.abs(h-1.5)<1e-10);
+  }
+}
+await checkMediaLayout();
 const js=['common','auth','studio','poster','collection','viewer'];
 for(const name of js)new Function(read('ar/'+name+'.js'));
 const backend=await runBackendTests(read('supabase/quick-task.ts'));
@@ -74,4 +140,4 @@ const auth=await runAuthTests(read('ar/auth.js'));
 const html=read('ar/index.html'),studio=read('ar/studio.js');
 for(const match of studio.matchAll(/\$\('([^']+)'\)/g))if(!html.includes('id="'+match[1]+'"'))throw Error('Missing UI element: '+match[1]);
 if(!read('ar/login.html').includes('data-mode="login"')||!read('ar/signup.html').includes('data-mode="signup"'))throw Error('Auth routes must be separate');
-console.log('PASS: '+(backend.length+auth.length)+' behavior checks, 6 JavaScript syntax checks, studio element contract and auth routes.');
+console.log('PASS: '+(backend.length+auth.length)+' backend/auth behavior checks, centered media upload and AR layout, 6 JavaScript syntax checks, studio element contract and auth routes.');

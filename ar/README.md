@@ -32,9 +32,9 @@ SQL ve Edge Function uygulama erişimi bu çalışma ortamında yoktur. GitHub'a
 
 ## Kontroller ve sınırlar
 - Kişi başına 3 proje; son 24 saatte kişi başına 5 ve toplam 100 yükleme denemesi; global 2 GiB rezervasyon.
-- Poster en fazla 2 MiB, video 10 MiB ve hedef 5 MiB; 60 saniye ve oran kontrolleri istemcide yapılır.
+- Poster en fazla 2 MiB, video 10 MiB ve hedef 5 MiB; 60 saniyelik süre sınırı istemcide kontrol edilir.
 - Poster analizi küçük bir görüntüde kontrast/kenar yoğunluğu sezgisidir; MindAR'ın ölçülmüş tanıma başarısı değildir.
-- Üst üste önizleme kırpma yapmaz; kaydırıcı ilk kareyle posteri karşılaştırır.
+- Poster ve video farklı en-boy oranlarında olabilir. Önizlemede ve AR’da video posterin merkezine yerleşir, kendi oranını korur ve gerekirse iki yanda veya üstte ve altta eşit taşar.
 - Sıkıştırma yalnızca tarayıcı hem canvas.captureStream hem MP4 MediaRecorder desteklerse açılır. Video sessizleştirilir, en uzun kenar 960 px, 24 fps, hedef 900 kbps. Daha küçük oluşmazsa orijinal korunur. Desteklenmeyen tarayıcıda dışarıda MP4 hazırlama açıklaması gösterilir.
 - QR içerikleri üçüncü taraf QR servisine gönderilmez. QR, Supabase, MindAR ve Three.js kitaplıkları sabit sürümlü CDN bağlantılarından yüklenir.
 - Gerçek servis planındaki trafik kotası, ImageKit dışı dosyalar ve Supabase diğer kullanımları bu 2 GiB göstergesinde yer almaz.
