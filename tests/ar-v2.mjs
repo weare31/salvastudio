@@ -68,7 +68,7 @@ const b=await setup(true,true);assert(b.signedUp===0&&b.notice.includes('aynı')
 const c=await setup(false);assert(c.signedIn===1&&c.redirected,'login');results.push('Login redirects authenticated user to studio');
 return results;
 }
-async function checkMediaLayout(){
+async function checkMediaLayout(videoUrl, expectedSource){
   const elements=new Map();
   const element=name=>{
     if(!elements.has(name))elements.set(name,Object.assign(new EventTarget(),{
@@ -84,7 +84,8 @@ async function checkMediaLayout(){
   const window=new EventTarget();
   const media=element('video');
   Object.assign(media,{videoWidth:1920,videoHeight:1080,duration:20});
-  Object.defineProperty(media,'src',{set(){queueMicrotask(()=>media.onloadedmetadata?.());}});
+  let requestedSource;
+  Object.defineProperty(media,'src',{set(value){requestedSource=value;queueMicrotask(()=>media.onloadedmetadata?.());}});
   const context={document,window,URL,URLSearchParams,FormData,File,isSecureContext:true,
     navigator:{mediaDevices:{getUserMedia(){}}}};
   class PosterImage{
@@ -110,15 +111,16 @@ async function checkMediaLayout(){
 
   // Existing projects only store the poster ratio. The MP4 may report its size after AR starts.
   const query={select(){return this;},eq(){return this;},single:async()=>({data:{
-    title:'Test',aspect_ratio:800/1200,video_url:'video.mp4',target_url:'targets.mind'
+    title:'Test',aspect_ratio:800/1200,video_url:videoUrl,target_url:'targets.mind'
   }})};
   context.supabase=window.supabase={createClient:()=>({from:()=>query})};
   context.AFRAME=window.AFRAME={components:{'mindar-image':{}}};
-  window.SALVA={};
+  window.SALVA={imagekitEndpoint:'https://ik.imagekit.io/b6yycb6z6'};
   context.location={search:'?id=11111111-1111-4111-8111-111111111111'};
   media.onloadedmetadata=null;
   await runInNewContext(read('ar/viewer.js'),context);
   assert.equal(media.preload,'metadata');
+  assert.equal(requestedSource,expectedSource);
   const plane=element('a-video').attributes;
   assert.equal(plane.visible,'false');
   for(const [width,height] of [[1920,1080],[900,1800],[800,1200],[1000,1000]]){
@@ -132,7 +134,10 @@ async function checkMediaLayout(){
     assert.ok(Math.abs(w-1)<1e-10 || Math.abs(h-1.5)<1e-10);
   }
 }
-await checkMediaLayout();
+const projectVideo='https://ik.imagekit.io/b6yycb6z6/ar/video.mp4';
+await checkMediaLayout(projectVideo,projectVideo+'?tr=orig-true');
+await checkMediaLayout(projectVideo+'?v=2&tr=f-webm',projectVideo+'?v=2&tr=orig-true');
+await checkMediaLayout('video.mp4','video.mp4');
 const js=['common','auth','studio','poster','collection','viewer'];
 for(const name of js)new Function(read('ar/'+name+'.js'));
 const backend=await runBackendTests(read('supabase/quick-task.ts'));

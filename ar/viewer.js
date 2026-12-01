@@ -41,7 +41,13 @@ try {
  scene.addEventListener('arReady',()=>{document.documentElement.classList.add('ar-camera-active');say('Kameranı posterin tamamına doğrult');});
  scene.addEventListener('arError',()=>say('Kamera başlatılamadı. Tarayıcı kamera izinlerini kontrol et.'));
  scene.addEventListener('loaded',async()=>{say('Kamera hazırlanıyor…');try{await scene.systems['mindar-image-system'].start();}catch{say('Kamera veya hedef dosyası yüklenemedi. İzinleri ve interneti kontrol et.');}},{once:true});
- video.src=row.video_url;
+ let videoSource = row.video_url;
+ if (videoSource.startsWith(cfg.imagekitEndpoint + '/')) {
+   const original = new URL(videoSource);
+   original.searchParams.set('tr', 'orig-true');
+   videoSource = original.href;
+ }
+ video.src = videoSource;
  document.body.append(scene);
  document.addEventListener('visibilitychange',()=>{if(document.hidden)video.pause();else if(found)play();});
  window.addEventListener('pagehide',()=>{video.pause();scene.systems['mindar-image-system']?.stop();});
